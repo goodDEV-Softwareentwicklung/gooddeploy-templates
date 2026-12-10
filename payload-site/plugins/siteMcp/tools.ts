@@ -4,6 +4,7 @@
 // als Entwurf (ST-14-13); veröffentlicht wird nur mit publish_page, und das nur,
 // wenn der Schlüssel dafür freigegeben ist. Gelesen wird mit depth 0: Personen
 // und andere Verweise kommen nur als ID zurück, nie mit Namen oder Kontaktdaten.
+import type { MCPPluginConfig } from "@payloadcms/plugin-mcp";
 import { convertLexicalToMarkdown, convertMarkdownToLexical, editorConfigFactory } from "@payloadcms/richtext-lexical";
 import type { Block, Field, PayloadRequest, RichTextField } from "payload";
 import { ValidationError } from "payload";
@@ -120,7 +121,7 @@ const pageInput = {
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
     .describe("Adresse der Seite, nur Kleinbuchstaben, Ziffern und Bindestriche, z. B. ueber-uns (/ueber-uns); home ist die Startseite"),
-  layout: z.array(z.record(z.unknown())).describe(layoutDescription),
+  layout: z.array(z.record(z.string(), z.unknown())).describe(layoutDescription),
 };
 const keys = Object.keys(pageInput);
 const optionalInput = Object.fromEntries(Object.entries(pageInput).map(([key, schema]) => [key, (schema as z.ZodTypeAny).optional()]));
@@ -340,7 +341,7 @@ const requestImageUpload: SiteMcpTool = {
   },
 };
 
-export const siteMcpTools: SiteMcpTool[] = [
+const tools: SiteMcpTool[] = [
   describeBlocks,
   listPages,
   readPage,
@@ -351,3 +352,17 @@ export const siteMcpTools: SiteMcpTool[] = [
   importImage,
   requestImageUpload,
 ];
+
+type PluginTool = NonNullable<NonNullable<MCPPluginConfig["mcp"]>["tools"]>[number];
+
+/**
+ * Die Werkzeuge nutzen Zod 4 aus der Vorlage; die Typen des Plugins beschreiben
+ * `parameters` noch mit dem Zod 3, das das Plugin selbst mitbringt. Das MCP-SDK
+ * nimmt je Werkzeug beide Versionen an (alle Felder einer Form aus derselben
+ * Version), deshalb nur den Typ von `parameters` angleichen; Name, Beschreibung
+ * und Handler prüft tsc weiter gegen das Plugin.
+ */
+export const siteMcpTools: PluginTool[] = tools.map((tool) => ({
+  ...tool,
+  parameters: tool.parameters as unknown as PluginTool["parameters"],
+}));
